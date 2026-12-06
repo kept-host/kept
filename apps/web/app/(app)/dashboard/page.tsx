@@ -21,6 +21,8 @@ import { getProfileForSession } from "@/lib/db/queries/profile";
 import { referralStats } from "@/lib/db/queries/referrals";
 import { liveUrl } from "@/lib/publish/pipeline";
 import { previewFits } from "@/lib/publish/preview";
+import { refCodeOf } from "@/lib/referrals/stats";
+import { referralHref } from "@/lib/routing/host-split";
 import { effectiveStatus } from "@/lib/sites/display";
 
 import { ClockProvider } from "./clock";
@@ -59,7 +61,12 @@ export default async function DashboardPage() {
         plan={profile.plan}
         visitsAsOf={home.visitsAsOf}
         visitsFailed={home.visitsFailed}
-        steps={{ kept: home.kept.length > 0, handle: profile.handle !== null, referral: referrals.verifiedCount > 0 }}
+        steps={{
+          kept: home.kept.length,
+          handle: profile.handle,
+          signUps: referrals.verifiedCount,
+          referralLink: referralHref(process.env.NEXT_PUBLIC_APP_URL, refCodeOf(profile)),
+        }}
       />
     </ClockProvider>
   );
