@@ -40,6 +40,7 @@ import {
 } from "../db/queries/manifest-sync";
 import { sendAdminAlert, type AdminAlertOutcome } from "../email/admin-alert";
 import { syncHandleEdge } from "../handles/handle";
+import { refreshReadmePage } from "../readme/page";
 import { MS_PER_SECOND } from "../sites/display";
 import { withJobRun } from "../visits/sync";
 
@@ -97,6 +98,9 @@ export async function replayPendingPurge(row: PendingPurge): Promise<ReplayOutco
     }
 
     if (row.siteId) {
+      // An owner-wide re-sync or the backfill may change what the "How it was
+      // made" page shows (the handle) or whether it exists; never throws.
+      await refreshReadmePage(row.siteId);
       const synced = await syncManifestForReplay(row.siteId);
       if (!synced.ok) return await failed(row, `sync: ${synced.error}`);
       if (synced.slug !== undefined) {

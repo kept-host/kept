@@ -39,13 +39,14 @@
  * ── WHAT A SAVE OWES THE EDGE (D5, Q5) ──────────────────────────────────────
  * Only a KEPT page's badge and README page show these values (a draft's badge
  * is fixed, D4). After the commit, when a value the badge shows changed (model,
- * "Made with", "Allow remix", the README) — or, while the page has a README, a
- * value the README page shows (title, tool, source link, prompt, "Show the
- * prompt") — the README page is refreshed and `syncManifest` rewrites the
- * manifest and purges the page and `/_kept/readme`. Any other save writes no
- * KV: a title-only save on a page without a README is the row alone.
+ * tool, "Made with", "Allow remix", the README, the prompt, "Show the prompt" —
+ * the last four also decide whether the "How it was made" page exists) — or,
+ * while that page exists, a value only it shows (title, source link) — the
+ * README page is refreshed and `syncManifest` rewrites the manifest and purges
+ * the page and `/_kept/readme`. Any other save writes no KV: a title-only save
+ * on a page without a "How it was made" page is the row alone.
  */
-import type { SiteStatus, SiteUpdate, StudioSite } from "@kept/shared";
+import { readmePageExists, type SiteStatus, type SiteUpdate, type StudioSite } from "@kept/shared";
 import { eq } from "drizzle-orm";
 
 import { db } from "../db";
@@ -71,11 +72,14 @@ const PROVENANCE_TEXT = ["model", "tool", "prompt", "readme", "sourceUrl"] as co
 /** The owner's switches. */
 const PROVENANCE_FLAGS = ["showPrompt", "showMadeWith", "allowRemix"] as const;
 
-/** What a kept page's badge shows (`badgeDataFor`) — a change re-syncs the manifest. */
-const BADGE_FIELDS = ["model", "showMadeWith", "allowRemix", "readme"] as const;
+/**
+ * What a kept page's badge shows (`badgeDataFor`), including whether its "How
+ * it was made" page exists (`readmePageExists`) — a change re-syncs the manifest.
+ */
+const BADGE_FIELDS = ["model", "tool", "showMadeWith", "allowRemix", "readme", "prompt", "showPrompt"] as const;
 
-/** What the README page shows besides — a change re-syncs only while there is one. */
-const README_FIELDS = ["title", "tool", "sourceUrl", "prompt", "showPrompt"] as const;
+/** What the "How it was made" page shows besides — a change re-syncs only while there is one. */
+const README_FIELDS = ["title", "sourceUrl"] as const;
 
 const NOT_SERVED =
   "This page isn't being served, so its details can't be changed. You can still download or delete it.";
@@ -114,7 +118,7 @@ function showsChange(before: StudioSite, after: StudioSite): boolean {
   if (after.expiresAt !== null) return false;
   const changed = (field: keyof StudioSite) => before[field] !== after[field];
   if (BADGE_FIELDS.some(changed)) return true;
-  return Boolean(before.readme ?? after.readme) && README_FIELDS.some(changed);
+  return readmePageExists({ ...after, kept: true }) && README_FIELDS.some(changed);
 }
 
 /**

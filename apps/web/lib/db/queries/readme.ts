@@ -5,7 +5,7 @@
 import { eq } from "drizzle-orm";
 
 import { db } from "../index";
-import { sites } from "../schema";
+import { profiles, sites } from "../schema";
 
 export interface ReadmeSource {
   slug: string;
@@ -19,6 +19,10 @@ export interface ReadmeSource {
   sourceUrl: string | null;
   showMadeWith: boolean;
   showPrompt: boolean;
+  /** `null` = the default rule (`remixAllowed`, D8). */
+  allowRemix: boolean | null;
+  /** The owner's handle, shown as the creator; `null` without one. */
+  handle: string | null;
 }
 
 /** `null` when the row is gone (purged meanwhile). */
@@ -35,8 +39,11 @@ export async function readReadmeSource(siteId: string): Promise<ReadmeSource | n
       sourceUrl: sites.sourceUrl,
       showMadeWith: sites.showMadeWith,
       showPrompt: sites.showPrompt,
+      allowRemix: sites.allowRemix,
+      handle: profiles.handle,
     })
     .from(sites)
+    .leftJoin(profiles, eq(profiles.id, sites.ownerId))
     .where(eq(sites.id, siteId));
   return row ?? null;
 }

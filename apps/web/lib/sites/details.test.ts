@@ -396,9 +396,9 @@ test("Q5: a kept page's title-only save without a README writes no KV", { skip }
   const { updateOwnedSite } = await deps();
   const owner = await makeOwner();
   const siteId = await seedSite(owner);
-  const outcome = await updateOwnedSite(siteId, { title: "Only the title", tool: "codex" }, owner);
+  const outcome = await updateOwnedSite(siteId, { title: "Only the title", sourceUrl: "https://example.com/src" }, owner);
   assert.equal(outcome.status, 200, JSON.stringify(outcome.body));
-  assert.equal(await pendingPurgeCount(siteId), 0, "neither field is on the badge, and there is no README page");
+  assert.equal(await pendingPurgeCount(siteId), 0, "neither field is on the badge, and there is no How it was made page");
 });
 
 test("E10 provenance: bad values are invalid_request, and an unserved page refuses them", { skip }, async () => {
@@ -446,10 +446,11 @@ test("D6 / AC10: a kept page's README is written to _kept/readme.html with <scri
   assert.match(html, /<h2>Steps<\/h2>/);
   assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"), "raw HTML in the markdown is text");
   assert.ok(!/<script/i.test(html) && !/<img/i.test(html), "no script, no image");
-  assert.match(html, /Made with claude-opus-4-7/);
+  assert.match(html, /Made with <b>claude-opus-4-7<\/b>/);
   assert.ok((await pendingPurgeCount(siteId)) >= 1, "the sync's second purge is queued");
 
-  const cleared = await updateOwnedSite(siteId, { readme: "" }, owner);
+  // The model alone would keep the page (remix on by default — readmePageExists).
+  const cleared = await updateOwnedSite(siteId, { readme: "", model: "" }, owner);
   assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
   assert.equal(await r2Store().get(readmeObjectKey(siteId)), null, "a cleared README deletes the object");
 });

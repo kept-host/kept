@@ -13,13 +13,20 @@ import {
   BADGE_MAX_BYTES,
   BADGE_STYLES,
   BADGE_TOKENS,
+  KEPT_REMIX_PATH,
+  KEPT_REPORT_PATH,
   PROVENANCE_LIMITS,
+  REMIX_AGENTS,
   SLUG_MAX_LENGTH,
   badgeDataSchema,
   isRedirectManifest,
   kvEntrySchema,
   kvManifestSchema,
+  readmePageExists,
+  remixAgent,
+  remixAgentHref,
   remixAllowed,
+  remixShortPrompt,
   renderBadge,
   type BadgeData,
 } from "@kept/shared";
@@ -43,6 +50,7 @@ test("BadgeData: the PRD D3 shape, and nothing else", () => {
     variant: "kept",
     style: "minimal",
     model: "claude-opus-4-7",
+    tool: "Claude Code",
     readme: true,
     remix: true,
     refCode: "arun",
@@ -59,17 +67,20 @@ test("BadgeData: the PRD D3 shape, and nothing else", () => {
     badgeDataSchema.safeParse({ ...full, model: "m".repeat(PROVENANCE_LIMITS.model + 1) }).success,
     false,
   );
+  assert.equal(badgeDataSchema.safeParse({ ...full, tool: "t".repeat(PROVENANCE_LIMITS.tool + 1) }).success, false);
 });
 
-test("draft: 'Draft · kept.host' to the explainer and a report link — no claim URL, token or countdown (D4)", () => {
+test("draft: grey dot, 'DRAFT | kept', what a draft is, /drafts and Report — no claim URL, token or countdown (D4)", () => {
   const { html, badgeHash } = renderBadge({ variant: "draft", style: "standard" }, CTX);
   console.log(`[badge] draft ${bytes(html)} bytes, hash ${badgeHash}`);
   assert.match(html, /^<kept-badge><template shadowrootmode="open"><style>/);
   assert.match(html, /<\/kept-badge>$/);
-  assert.ok(html.includes(`href="${APEX}/drafts"`));
-  assert.ok(html.includes("Draft · kept.host"));
-  assert.ok(html.includes(`href="${APEX}/report?url=${encodeURIComponent(`${CTX.pageOrigin}/`)}"`));
-  for (const banned of ["/keep/", "/p/", "claim", "kpt_", "token", "days left", "?ref="]) {
+  const inner = shadow(html);
+  assert.ok(inner.includes(`<details><summary class="s"><i class="d dg"></i><i class="u">DRAFT</i>`));
+  assert.ok(inner.includes("A draft on kept"));
+  assert.ok(inner.includes(`href="${APEX}/drafts"`));
+  assert.ok(inner.includes(`href="/${KEPT_REPORT_PATH}">REPORT THIS PAGE</a>`));
+  for (const banned of ["/keep/", "/p/", "claim", "kpt_", "token", "days left", "?ref=", "/remix", "_kept/readme"]) {
     assert.ok(!html.includes(banned), `draft badge contains ${banned}`);
   }
   // No token-shaped run: nothing 20+ characters of base64url outside the styles.
@@ -77,88 +88,119 @@ test("draft: 'Draft · kept.host' to the explainer and a report link — no clai
   assert.match(badgeHash, /^[0-9a-f]{8}$/);
 });
 
-test("kept standard: mark with ref, by @handle, Made with, README, Remix, Report (PRD §5.1)", () => {
+test("kept standard: the pill credits the model; the panel has creator, credit, Remix, How it was made, Report, Made on kept", () => {
   const { html } = renderBadge(
-    { variant: "kept", style: "standard", model: "claude-opus-4-7", readme: true, remix: true, refCode: "arun", handle: "arun" },
+    {
+      variant: "kept",
+      style: "standard",
+      model: "Claude Opus 5.5",
+      tool: "Claude Code",
+      readme: true,
+      remix: true,
+      refCode: "arun",
+      handle: "arun",
+    },
     CTX,
   );
   const inner = shadow(html);
+  const summaryEnd = inner.indexOf("</summary>");
+  assert.ok(inner.slice(0, summaryEnd).includes(`<i class="t">Made with Claude Opus 5.5</i>`), "the pill credits the model");
   const order = [
+    "@arun</b>",
+    "Made with <i>Claude Opus 5.5</i> · Claude Code",
+    "Remix this page",
+    `href="/${KEPT_REMIX_PATH}/claude"`,
+    `href="/${KEPT_REMIX_PATH}/chatgpt"`,
+    `<a class="x" href="/${KEPT_REMIX_PATH}/cursor"`,
+    `<a class="x" href="/${KEPT_REMIX_PATH}/claude-code"`,
+    `Make a page like ${CTX.pageOrigin} — how it was made: ${SLUG}.kept.host/_kept/readme. Publish it with kept (kept.host/agents), remix_of: &quot;${SLUG}&quot;.`,
+    `href="/_kept/readme">How it was made</a>`,
+    `href="/${KEPT_REPORT_PATH}">REPORT</a>`,
     `href="${APEX}/?ref=arun"`,
-    "by @arun",
-    "Made with claude-opus-4-7",
-    `href="${CTX.pageOrigin}/_kept/readme"`,
-    `href="${APEX}/remix/${SLUG}"`,
-    `href="${APEX}/report?url=`,
   ].map((needle) => {
     const at = inner.indexOf(needle);
-    assert.ok(at >= 0, `missing ${needle}`);
+    assert.ok(at > summaryEnd, `missing from the panel: ${needle}`);
     return at;
   });
-  assert.deepEqual([...order].sort((a, b) => a - b), order, "in the PRD's order");
-  assert.ok(!inner.includes("<details>"), "standard is always expanded");
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "in the design's order");
+  assert.ok(inner.includes(`class="z"`) && html.includes("user-select:all"), "the tap-to-select prompt");
+  assert.ok(html.includes("@media(pointer:coarse)") && html.includes(".x{display:none}"), "desktop agents hide on touch");
   assert.ok(!html.includes("<slot"), "no slot: the light-DOM fallback never renders beside the shadow root");
 });
 
-test("kept standard without the optional parts shows only the mark and Report", () => {
+test("kept standard: by @handle in the pill when there is no model", () => {
+  const inner = shadow(renderBadge({ variant: "kept", style: "standard", refCode: "arun", handle: "arun" }, CTX).html);
+  assert.ok(inner.includes(`<i class="t">by @arun</i></summary>`));
+});
+
+test("kept with only the always-on items: the mark, Report and Made on kept", () => {
   const { html } = renderBadge({ variant: "kept", style: "standard" }, CTX);
   const inner = shadow(html);
-  assert.ok(inner.includes(`href="${APEX}/"`));
-  for (const absent of ["by @", "Made with", "_kept/readme", "/remix/", "?ref="]) {
+  assert.ok(inner.includes(`href="${APEX}/">MADE ON`));
+  assert.ok(inner.includes(`<i class="d"></i><b class="w">kept</b></summary>`), "the pill is the mark alone");
+  for (const absent of ["by @", "Made with", "_kept/readme", "/remix", "?ref=", `class="t"`]) {
     assert.ok(!inner.includes(absent), `unexpected ${absent}`);
   }
 });
 
-test("kept minimal: a kept mark that expands with <details>; the handle only inside (Q13)", () => {
-  const { html } = renderBadge(
-    { variant: "kept", style: "minimal", model: "gpt", remix: true, refCode: "arun", handle: "arun" },
-    CTX,
-  );
-  const inner = shadow(html);
-  const details = inner.indexOf("<details>");
-  const summaryEnd = inner.indexOf("</summary>");
-  assert.ok(details >= 0 && summaryEnd > details);
-  assert.ok(inner.indexOf("by @arun") > summaryEnd, "the handle is in the expanded part");
-  assert.ok(inner.indexOf("Made with gpt") > summaryEnd);
+test("kept minimal: just the mark; it opens to the same contents as standard (Q13)", () => {
+  const data: BadgeData = { variant: "kept", style: "minimal", model: "gpt", remix: true, readme: true, refCode: "arun", handle: "arun" };
+  const minimal = shadow(renderBadge(data, CTX).html);
+  const standard = shadow(renderBadge({ ...data, style: "standard" }, CTX).html);
+  assert.ok(minimal.includes(`<summary class="s n"><i class="d"></i><b class="w">kept</b></summary>`));
+  const panel = (inner: string) => inner.slice(inner.indexOf("</summary>"));
+  assert.equal(panel(minimal), panel(standard));
 });
 
-test("the shadow styles carry D2's isolation and PRD §5.1's geometry", () => {
+test("the shadow styles carry D2's isolation, system fonts and the phone sizing", () => {
   const { html } = renderBadge({ variant: "kept", style: "standard" }, CTX);
   for (const rule of [
     ":host{all:initial;position:fixed;",
-    "right:12px;bottom:12px;",
+    "right:16px;bottom:16px;",
     "z-index:2147483647",
-    "max-width:min(360px,90vw)",
-    "font:12px/1.5 ui-monospace",
+    "font:14px/1.4 system-ui,sans-serif",
+    "ui-monospace,Menlo,monospace",
+    "@media(pointer:coarse){:host{right:12px;bottom:12px}.s{height:40px}",
+    ".r,.q a{min-height:44px}",
   ]) {
     assert.ok(html.includes(rule), `missing ${rule}`);
   }
   assert.ok(!/<script/i.test(html), "no script, ever (D2)");
 });
 
-test("every interpolated string is HTML-escaped (model, handle, refCode, slug)", () => {
+test("every interpolated string is HTML-escaped (model, tool, handle, refCode, slug)", () => {
   const { html } = renderBadge(
-    { variant: "kept", style: "standard", model: XSS, readme: true, remix: true, refCode: XSS, handle: XSS },
+    { variant: "kept", style: "standard", model: XSS, tool: XSS, readme: true, remix: true, refCode: XSS, handle: XSS },
     { ...CTX, slug: XSS },
   );
   assert.ok(!html.includes("<script"), "a script tag got through");
   assert.ok(!html.includes(`"><script`), "an attribute was broken out of");
-  assert.ok(html.includes("Made with &quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"));
-  assert.ok(html.includes("by @&quot;&gt;&lt;script&gt;"));
+  assert.ok(html.includes("Made with <i>&quot;&gt;&lt;script&gt;alert(1)"), "escaped (and cut to its byte budget)");
+  assert.ok(html.includes("@&quot;&gt;&lt;script&gt;"));
   const quotes = renderBadge({ variant: "kept", style: "standard", model: `a'b&c` }, CTX).html;
   assert.ok(quotes.includes("Made with a&#39;b&amp;c"));
 });
 
+test("a long credit is cut, never mid-entity, with an ellipsis", () => {
+  const model = "claude-" + "x".repeat(PROVENANCE_LIMITS.model - 7);
+  const inner = shadow(renderBadge({ variant: "kept", style: "standard", model }, CTX).html);
+  assert.match(inner, /<i class="t">Made with claude-x+…<\/i>/);
+  const amps = shadow(renderBadge({ variant: "kept", style: "standard", model: "&".repeat(40) }, CTX).html);
+  assert.match(amps, /<i class="t">Made with (&amp;)+…<\/i>/);
+});
+
 test("the largest badge, every field at its cap and worst-case escaping, fits BADGE_MAX_BYTES", () => {
   const longSlug = "a".repeat(SLUG_MAX_LENGTH);
-  // A base domain longer than either real one, so the bound holds on dev too.
-  const ctx = { apexOrigin: "https://kept-longest.example", pageOrigin: `https://${longSlug}.kept-longest.example`, slug: longSlug };
+  // As long as the longer real apex (`kept-dev.xyz`, 12 characters), so the bound holds on dev too.
+  const domain = "kept-xxx.xyz";
+  const ctx = { apexOrigin: `https://${domain}`, pageOrigin: `https://${longSlug}.${domain}`, slug: longSlug };
   const sizes = BADGE_STYLES.map((style) => {
     const { html } = renderBadge(
       {
         variant: "kept",
         style,
         model: `"`.repeat(PROVENANCE_LIMITS.model), // 6 bytes each once escaped
+        tool: `"`.repeat(PROVENANCE_LIMITS.tool),
         readme: true,
         remix: true,
         refCode: "z".repeat(SLUG_MAX_LENGTH),
@@ -168,8 +210,44 @@ test("the largest badge, every field at its cap and worst-case escaping, fits BA
     );
     return bytes(html);
   });
-  console.log(`[badge] largest standard ${sizes[0]} B, minimal ${sizes[1]} B (cap ${BADGE_MAX_BYTES})`);
-  for (const size of sizes) assert.ok(size <= BADGE_MAX_BYTES, `${size} > ${BADGE_MAX_BYTES}`);
+  const draft = bytes(renderBadge({ variant: "draft", style: "standard" }, ctx).html);
+  console.log(`[badge] largest standard ${sizes[0]} B, minimal ${sizes[1]} B, draft ${draft} B (cap ${BADGE_MAX_BYTES})`);
+  for (const size of [...sizes, draft]) assert.ok(size <= BADGE_MAX_BYTES, `${size} > ${BADGE_MAX_BYTES}`);
+});
+
+test("remixShortPrompt: the page, its How it was made page, the production agents link and remix_of", () => {
+  assert.equal(
+    remixShortPrompt("https://miso-ramen.kept-dev.xyz/", "miso-ramen"),
+    `Make a page like https://miso-ramen.kept-dev.xyz — how it was made: miso-ramen.kept-dev.xyz/_kept/readme. ` +
+      `Publish it with kept (kept.host/agents), remix_of: "miso-ramen".`,
+  );
+});
+
+test("REMIX_AGENTS: the four agents, their prefill URLs, and which hide on touch", () => {
+  assert.deepEqual(
+    REMIX_AGENTS.map((agent) => [agent.id, agent.touch, agent.url("a b&c")]),
+    [
+      ["claude", true, "https://claude.ai/new?q=a%20b%26c"],
+      ["chatgpt", true, "https://chatgpt.com/?q=a%20b%26c"],
+      ["cursor", false, "https://cursor.com/link/prompt?text=a%20b%26c"],
+      ["claude-code", false, "claude-cli://open?q=a%20b%26c"],
+    ],
+  );
+  assert.equal(remixAgent("claude")?.name, "Claude");
+  assert.equal(remixAgent("gemini"), undefined);
+  assert.equal(remixAgentHref("https://kept.host/", "my page", "cursor"), "https://kept.host/remix/my%20page/cursor");
+});
+
+test("readmePageExists: a kept page with a README, a shown prompt or remix on", () => {
+  const none = { kept: true, readme: null, prompt: null, showPrompt: false, allowRemix: null, model: null };
+  assert.equal(readmePageExists(none), false);
+  assert.equal(readmePageExists({ ...none, readme: "# hi" }), true);
+  assert.equal(readmePageExists({ ...none, readme: " \n" }), false);
+  assert.equal(readmePageExists({ ...none, prompt: "p", showPrompt: true }), true);
+  assert.equal(readmePageExists({ ...none, prompt: "p" }), false, "a private prompt alone");
+  assert.equal(readmePageExists({ ...none, model: "claude" }), true, "remix on by the default rule");
+  assert.equal(readmePageExists({ ...none, model: "claude", allowRemix: false }), false);
+  assert.equal(readmePageExists({ ...none, readme: "# hi", kept: false }), false, "never a draft");
 });
 
 test("badgeHash is deterministic and changes with the markup (Risk 1's composite ETag)", () => {

@@ -15,8 +15,11 @@ import { badgeDataFor, type BadgeRow } from "./badge-data";
 const KEPT: BadgeRow = {
   expiresAt: null,
   model: null,
+  tool: null,
   showMadeWith: true,
   readme: null,
+  prompt: null,
+  showPrompt: false,
   allowRemix: null,
   handle: null,
   referralCode: "a1b2c3d4",
@@ -30,7 +33,10 @@ test("a draft wears the draft badge and nothing else — owner, model and ref ne
   const draft = kept({
     expiresAt: new Date(),
     model: "Claude",
+    tool: "Claude Code",
     readme: "# notes",
+    prompt: "Make a page",
+    showPrompt: true,
     allowRemix: true,
     handle: "arun",
     badgeStyle: "minimal",
@@ -52,30 +58,40 @@ test("with a handle, the handle is the refCode and is shown (Q3, Q13)", () => {
   assert.deepEqual(kept({ handle: "arun" }), { variant: "kept", style: "standard", refCode: "arun", handle: "arun" });
 });
 
-test("model: shown only while “Made with” is on; remix follows the default rule (Q12)", () => {
-  assert.deepEqual(kept({ model: "Claude" }), {
+test("model and tool: shown only while “Made with” is on; remix follows the default rule (Q12)", () => {
+  // A remixable page has a "How it was made" page (its Remix card), so `readme` too.
+  assert.deepEqual(kept({ model: "Claude", tool: "Claude Code" }), {
     variant: "kept",
     style: "standard",
     model: "Claude",
+    tool: "Claude Code",
+    readme: true,
     remix: true,
     refCode: "a1b2c3d4",
   });
   // Hiding the model does not change whether the page may be remixed.
-  assert.deepEqual(kept({ model: "Claude", showMadeWith: false }), {
+  assert.deepEqual(kept({ model: "Claude", tool: "Claude Code", showMadeWith: false }), {
     variant: "kept",
     style: "standard",
+    readme: true,
     remix: true,
     refCode: "a1b2c3d4",
   });
+  assert.equal(kept({ tool: "  " }).tool, undefined, "a blank tool is no tool");
   assert.equal(kept({ model: "Claude", allowRemix: false }).remix, undefined, "the owner's no wins");
   assert.equal(kept({ allowRemix: true }).remix, true, "the owner's yes wins with no model");
   assert.equal(kept({ model: "   " }).model, undefined, "a blank model is no model");
 });
 
-test("readme: true only when the page has one (Q6)", () => {
+test("readme: true while the How it was made page exists — a README, a shown prompt or Remix", () => {
   assert.equal(kept({ readme: "# How it was made" }).readme, true);
   assert.equal(kept({ readme: "  \n" }).readme, undefined);
   assert.equal(kept({ readme: null }).readme, undefined);
+  assert.equal(kept({ prompt: "Make a page", showPrompt: true }).readme, true, "a shown prompt");
+  assert.equal(kept({ prompt: "Make a page", showPrompt: false }).readme, undefined, "a private prompt alone");
+  assert.equal(kept({ prompt: "  ", showPrompt: true }).readme, undefined, "a blank prompt");
+  assert.equal(kept({ allowRemix: true }).readme, true, "remix on");
+  assert.equal(kept({ model: "Claude", allowRemix: false }).readme, undefined, "remix off, nothing else");
 });
 
 test("minimal only for a Pro profile that chose it; otherwise standard (Q19)", () => {

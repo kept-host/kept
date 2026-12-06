@@ -98,7 +98,7 @@ test.describe("the page badge", () => {
     expect(unbadged(served.body), "served = published bytes + one badge").toBe(draft.html);
     const badge = badgeOf(served.body);
     expect(badge).toContain('/drafts"');
-    expect(badge).toContain("/report?url=");
+    expect(badge).toContain('href="/_kept/report"');
     expect(served.body).not.toContain(draft.anonToken);
     expect(badge).not.toMatch(/claim|\/keep|\/anon\/|\?ref=/i);
   });
@@ -127,14 +127,14 @@ test.describe("the page badge", () => {
     const served = await waitForEdge(draft.liveUrl, (probe) => badgeOf(probe.body).includes(`?ref=${code}`));
     const badge = badgeOf(served.body);
     expect(badge, "the kept badge credits its owner").toContain(`/?ref=${code}"`);
-    expect(badge).toContain("/report?url=");
+    expect(badge).toContain('href="/_kept/report"');
     expect(badge).not.toContain('/drafts"');
     expect(unbadged(served.body)).toBe(draft.html);
   });
 
   test("AC6: the page's hostile CSS does not reach the badge (chromium)", async ({ page }, testInfo) => {
     await page.goto(draft.liveUrl);
-    const box = page.locator("kept-badge .b").first();
+    const box = page.locator("kept-badge .s").first();
     await expect(box).toBeVisible();
     const style = await box.evaluate((el) => {
       const computed = getComputedStyle(el);
@@ -171,8 +171,8 @@ test.describe("the page badge", () => {
     expect(synced.ok, JSON.stringify(synced)).toBe(true);
     expect(((await pointer(draft.slug)).badge as { style: string }).style).toBe("minimal");
 
-    const served = await waitForEdge(draft.liveUrl, (probe) => badgeOf(probe.body).includes("<details>"));
-    expect(badgeOf(served.body)).toContain("<details><summary");
+    const served = await waitForEdge(draft.liveUrl, (probe) => badgeOf(probe.body).includes('<summary class="s n">'));
+    expect(badgeOf(served.body)).toContain('<details><summary class="s n">');
 
     const context = await browser.newContext({ javaScriptEnabled: false });
     try {

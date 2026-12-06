@@ -55,6 +55,7 @@ import { and, eq } from "drizzle-orm";
 import { db, type Tx } from "../db";
 import { isSlugCollision } from "../db/queries/publish";
 import { nameEvents, nameHolds, sites } from "../db/schema";
+import { refreshReadmePage } from "../readme/page";
 import { lockOwner, SiteNotFoundError } from "../sites/keep";
 import { StudioRefusal } from "../sites/studio-refusal";
 import { readStudioSite } from "../sites/studio-site";
@@ -271,6 +272,8 @@ export async function renameSite(
   // COMMITTED. The new name's manifest is the row's, read under its lock (D18).
   // A failure keeps the old manifest — the page stays live there — and leaves a
   // `pending_purges` row the repurge job replays.
+  // The "How it was made" page names the slug in its links; the sync purges it.
+  await refreshReadmePage(siteId);
   const synced = await syncManifest(siteId);
   if (!synced.ok) throw new RenameStoreError(synced.error);
 

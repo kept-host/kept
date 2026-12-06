@@ -10,14 +10,16 @@
  *                              nothing else: no owner, no ref, no model (D4).
  *   kept                    → the owner's credit: `refCode` (current handle,
  *                              else the permanent code — Q3), `handle`, `model`
- *                              when "Made with" is on, `readme` when the page
- *                              has one (Q6), `remix` per `remixAllowed` (Q12),
- *                              `minimal` only for a Pro profile that chose it.
+ *                              and `tool` when "Made with" is on, `readme` when
+ *                              the "How it was made" page exists
+ *                              (`readmePageExists`), `remix` per `remixAllowed`
+ *                              (Q12), `minimal` only for a Pro profile that
+ *                              chose it.
  *
  * A kept page always has an owner; one without (an anomaly) still gets a kept
  * badge, just without the owner's fields.
  */
-import { remixAllowed, type BadgeData, type BadgeStyle, type Plan } from "@kept/shared";
+import { readmePageExists, remixAllowed, type BadgeData, type BadgeStyle, type Plan } from "@kept/shared";
 
 import { mayUseMinimalBadge } from "../plans/badge";
 
@@ -25,8 +27,11 @@ import { mayUseMinimalBadge } from "../plans/badge";
 export interface BadgeRow {
   expiresAt: Date | null;
   model: string | null;
+  tool: string | null;
   showMadeWith: boolean;
   readme: string | null;
+  prompt: string | null;
+  showPrompt: boolean;
   allowRemix: boolean | null;
   handle: string | null;
   referralCode: string | null;
@@ -38,13 +43,15 @@ export function badgeDataFor(row: BadgeRow): BadgeData {
   if (row.expiresAt !== null) return { variant: "draft", style: "standard" };
 
   const model = row.model?.trim() || null;
+  const tool = row.tool?.trim() || null;
   const minimal = row.badgeStyle === "minimal" && row.plan !== null && mayUseMinimalBadge(row.plan);
   const refCode = row.handle ?? row.referralCode;
   return {
     variant: "kept",
     style: minimal ? "minimal" : "standard",
     ...(model !== null && row.showMadeWith && { model }),
-    ...(Boolean(row.readme?.trim()) && { readme: true as const }),
+    ...(tool !== null && row.showMadeWith && { tool }),
+    ...(readmePageExists({ ...row, kept: true, model }) && { readme: true as const }),
     ...(remixAllowed({ allowRemix: row.allowRemix, kept: true, model }) && { remix: true as const }),
     ...(refCode !== null && { refCode }),
     ...(row.handle !== null && { handle: row.handle }),

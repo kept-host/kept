@@ -127,7 +127,7 @@ test.describe("Details: provenance and the README page", () => {
     expect(object).toContain(`<title>How ${site.title} was made</title>`);
     expect(object).toContain("&lt;script&gt;alert('readme')&lt;/script&gt;");
     expect(object).not.toMatch(/<script/i);
-    expect(object).toContain("Made with claude-opus-4-7");
+    expect(object).toContain("Made with <b>claude-opus-4-7</b>");
 
     const badge = await pointerBadge(site.slug);
     expect(badge.readme).toBe(true);
@@ -169,9 +169,11 @@ test.describe("Details: provenance and the README page", () => {
     await expect(page).not.toHaveURL(/[?&]tab=/);
   });
 
-  test("clearing the README deletes the object and drops it from the badge", async ({ page, baseURL }) => {
+  test("clearing the README and the model deletes the object and drops it from the badge", async ({ page, baseURL }) => {
     await signInAs(page, baseURL!, scope, email);
     const panel = await openMadeTab(page, site.siteId);
+    // The model alone would keep the page: it turns remix on by default (readmePageExists).
+    await panel.getByTestId("model-input").fill("");
     await panel.getByTestId("readme-input").fill("");
     await panel.getByTestId("made-save").click();
     await expect(panel.getByTestId("made-save-bar")).toContainText("Saved. Showing on your page in about 2 minutes.", {
