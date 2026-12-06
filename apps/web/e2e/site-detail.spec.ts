@@ -73,10 +73,10 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * Text a later epic owns. None of it may exist anywhere in this screen's DOM
- * (AC10). E10 (task 006) shipped "Made with" and "Allow remix" in Details.
+ * (AC10). E10 shipped "Made with", "Allow remix" and the How it was made tab's
+ * Credit card.
  */
 const LATER_EPIC_TEXT: readonly RegExp[] = [
-  /\bCredit\b/,
   /Share kit/i,
   /\bPassword\b/i,
   /referrers/i,
@@ -109,14 +109,17 @@ async function expectNoLaterEpicText(page: Page, where: string) {
   }
 }
 
+/** Every settings tab; How it was made is there only while the title is editable. */
+const ALL_TABS = ["General", "How it was made", "Stats", "Versions"];
+const NO_MADE_TAB = ALL_TABS.filter((tab) => tab !== "How it was made");
+
 /**
- * AC10 for this screen: walk all three tabs (inactive panels are not mounted)
- * and assert no later-epic text, and that the tabs and the nav are exactly the
- * PRD's.
+ * AC10 for this screen: walk every tab and assert no later-epic text, and that
+ * the tabs and the nav are exactly the PRD's.
  */
-async function expectNoLaterEpics(page: Page) {
-  await expect(page.getByRole("tab")).toHaveText(["General", "Visits", "Versions"]);
-  for (const tab of ["General", "Visits", "Versions"]) {
+async function expectNoLaterEpics(page: Page, tabs: readonly string[] = ALL_TABS) {
+  await expect(page.getByRole("tab")).toHaveText([...tabs]);
+  for (const tab of tabs) {
     await page.getByRole("tab", { name: tab }).click();
     await expectNoLaterEpicText(page, tab);
   }
@@ -354,6 +357,15 @@ test.describe("the page detail screen", () => {
       "Keep this page to give it a name. Drafts get a generated one.",
     );
     await expect(page.getByTestId("rename-start")).toHaveCount(0);
+    // How it was made on a draft: the note with its keep link, and Remix locked.
+    await page.getByRole("tab", { name: "How it was made" }).click();
+    const made = page.getByTestId("details-panel");
+    await expect(made.getByRole("note")).toContainText("This is a draft.");
+    await expect(made.getByTestId("details-keep")).toHaveText("Keep this page");
+    await expect(made.getByTestId("allow-remix-toggle")).toBeDisabled();
+    await expect(made.getByText("Only kept pages can be remixed.")).toBeVisible();
+    await expect(made.getByText("PREVIEW · SHOWS ONCE THE PAGE IS KEPT")).toBeVisible();
+    await page.getByRole("tab", { name: "General" }).click();
     await expectNoLaterEpics(page);
     await keepViaApi(page, baseURL!, neighbour.siteId);
 
@@ -621,7 +633,7 @@ test.describe("the page detail screen", () => {
     ]);
 
     await openDetail(page, visited.siteId);
-    await page.getByRole("tab", { name: "Visits" }).click();
+    await page.getByRole("tab", { name: "Stats" }).click();
     const panel = page.getByTestId("visits-panel");
     await expect(panel.getByTestId("visits-bar")).toHaveCount(30);
     await expect(panel.getByTestId("visits-total")).toHaveText("50");
@@ -636,7 +648,7 @@ test.describe("the page detail screen", () => {
     // never writes it (the deployed dev stack reads it).
     const sync = await lastVisitsSync();
     await openDetail(page, quiet.siteId);
-    await page.getByRole("tab", { name: "Visits" }).click();
+    await page.getByRole("tab", { name: "Stats" }).click();
     await expect(page.getByTestId("visits-total")).toHaveCount(0);
     await expect(page.getByTestId("visits-state")).toHaveText(
       sync.lastSuccessAt === null && sync.lastError !== null ? VISITS_UNAVAILABLE : VISITS_EMPTY_NOTE,
@@ -726,7 +738,7 @@ test.describe("the page detail screen", () => {
     await expect(page.getByTestId("delete-button")).toHaveCount(0);
     await expect(page.getByTestId("rename-start")).toHaveCount(0);
     await expect(page.getByTestId("keep-button")).toHaveCount(0);
-    await expectNoLaterEpics(page);
+    await expectNoLaterEpics(page, NO_MADE_TAB);
 
     // ── expired in grace (a draft): keep (late), download, delete.
     await db
@@ -744,7 +756,7 @@ test.describe("the page detail screen", () => {
     await expect(page.getByTestId("restricted-banner")).toHaveCount(0);
     await expect(page.getByTestId("delete-button")).toBeVisible();
     await expect(page.getByTestId("download-page")).toBeVisible();
-    await expectNoLaterEpics(page);
+    await expectNoLaterEpics(page, NO_MADE_TAB);
 
     expect((await readSite(site.siteId)).status, "rendering a state must not change it").toBe("expired");
   });

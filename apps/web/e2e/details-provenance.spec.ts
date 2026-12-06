@@ -9,8 +9,8 @@ import { LIVE_STACK_TIMEOUT, warmDb } from "./live-stack";
 import { cleanup, newScope, publishOwned, readSite, signInAs, SKIP_OWNER_UI, type OwnedPage } from "./owner-fixtures";
 
 /**
- * The Details panel's provenance and the README page — E10 task 006 (AC10,
- * PRD §5.3, §8 Details states).
+ * The "How it was made" tab's provenance and the README page — E10 task 006
+ * (AC10, PRD §5.3, §8 Details states) and the redesign's `kept Details Panel`.
  *
  * NO MOCKS. One owned page is published for real (it lands kept) and reused by
  * every test, in order: the owner fills model, tool and a README holding a
@@ -52,13 +52,13 @@ async function waitForReadme(url: string, done: (probe: ReadmeProbe) => boolean)
   }
 }
 
-/** The detail screen, hydrated: a tab switch only works once React owns the page. */
-async function openDetail(page: Page, siteId: string) {
-  await page.goto(`/site/${siteId}`);
+/** The How it was made tab, by its URL, hydrated: a tab switch only works once React owns the page. */
+async function openMadeTab(page: Page, siteId: string) {
+  await page.goto(`/site/${siteId}?tab=made`);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("tab", { name: "Versions" }).click();
-  await expect(page.getByTestId("versions-panel")).toBeVisible();
-  await page.getByRole("tab", { name: "General" }).click();
+  await expect(page.getByRole("tab", { name: "How it was made" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("details-panel")).toBeVisible();
+  return page.getByTestId("details-panel");
 }
 
 async function pointerBadge(slug: string): Promise<Record<string, unknown>> {
@@ -92,13 +92,16 @@ test.describe("Details: provenance and the README page", () => {
     expect(site.outcome).toBe("kept");
     readmeUrl = `${site.liveUrl}/${README_PAGE_PATH}`;
 
-    await openDetail(page, site.siteId);
-    const panel = page.getByTestId("details-section");
+    const panel = await openMadeTab(page, site.siteId);
+    await expect(panel.getByText("PREVIEW · THE BADGE ON YOUR PAGE")).toBeVisible();
     await panel.getByTestId("model-input").fill("claude-opus-4-7");
+    // The preview is renderBadge's markup and follows the edit before any save.
+    await expect(panel.getByTestId("badge-preview")).toContainText("claude-opus-4-7");
     await panel.getByTestId("tool-input").fill("Claude Code");
     await panel.getByTestId("readme-input").fill(README);
     await expect(panel.getByTestId("readme-count")).toHaveText(`${README.length} / 20,000`);
-    await expect(panel.getByTestId("save-bar")).toHaveAttribute("data-phase", "dirty");
+    await expect(panel.getByTestId("made-save-bar")).toHaveAttribute("data-phase", "dirty");
+    await expect(panel.getByTestId("made-save-bar")).toContainText("Unsaved changes");
 
     // Preview: the README page's own renderer, raw HTML as text.
     await panel.getByTestId("readme-preview-tab").click();
@@ -107,8 +110,12 @@ test.describe("Details: provenance and the README page", () => {
     await expect(preview).toContainText("<script>alert('readme')</script>");
     await expect(preview.locator("script")).toHaveCount(0);
 
-    await panel.getByTestId("details-save").click();
-    await expect(panel.getByTestId("save-bar")).toContainText("Saved. Showing on your page in about 2 minutes.");
+    await panel.getByTestId("made-save").click();
+    await expect(panel.getByTestId("made-save-bar")).toContainText("Saved. Showing on your page in about 2 minutes.", {
+      timeout: LIVE_STACK_TIMEOUT,
+    });
+    // "Saved." folds away after a moment.
+    await expect(panel.getByTestId("made-save-bar")).toHaveCount(0);
 
     const row = await readSite(site.siteId);
     expect(row.model).toBe("claude-opus-4-7");
@@ -137,22 +144,39 @@ test.describe("Details: provenance and the README page", () => {
 
   test("a bad source link is a field error, and nothing is sent", async ({ page, baseURL }) => {
     await signInAs(page, baseURL!, scope, email);
-    await openDetail(page, site.siteId);
-    const panel = page.getByTestId("details-section");
+    const panel = await openMadeTab(page, site.siteId);
     await panel.getByTestId("source-url-input").fill("ftp://example.com/src");
-    await panel.getByTestId("details-save").click();
-    await expect(panel.getByRole("alert").first()).toContainText("starts with https://");
-    await expect(panel.getByTestId("save-bar")).toHaveAttribute("data-phase", "error");
+    await panel.getByTestId("made-save").click();
+    await expect(panel.getByRole("alert").first()).toContainText("Start the link with https:// or http://");
+    const bar = panel.getByTestId("made-save-bar");
+    await expect(bar).toHaveAttribute("data-phase", "error");
+    await expect(bar).toContainText("Check the highlighted field.");
+    await expect(bar.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(page.getByTestId("made-tab-alert")).toBeVisible();
     expect((await readSite(site.siteId)).sourceUrl).toBeNull();
+
+    // The tab is in the URL: another tab is a history entry, and Back returns
+    // to this one with the edit and the dot still there (the panel stays mounted).
+    await page.getByRole("tab", { name: "Stats" }).click();
+    await expect(page).toHaveURL(/[?&]tab=stats\b/);
+    await expect(page.getByTestId("visits-panel")).toBeVisible();
+    await expect(page.getByTestId("made-tab-alert")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/[?&]tab=made\b/);
+    await expect(page.getByRole("tab", { name: "How it was made" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel.getByTestId("source-url-input")).toHaveValue("ftp://example.com/src");
+    await page.getByRole("tab", { name: "General" }).click();
+    await expect(page).not.toHaveURL(/[?&]tab=/);
   });
 
   test("clearing the README deletes the object and drops it from the badge", async ({ page, baseURL }) => {
     await signInAs(page, baseURL!, scope, email);
-    await openDetail(page, site.siteId);
-    const panel = page.getByTestId("details-section");
+    const panel = await openMadeTab(page, site.siteId);
     await panel.getByTestId("readme-input").fill("");
-    await panel.getByTestId("details-save").click();
-    await expect(panel.getByTestId("save-bar")).toContainText("Saved. Showing on your page in about 2 minutes.");
+    await panel.getByTestId("made-save").click();
+    await expect(panel.getByTestId("made-save-bar")).toContainText("Saved. Showing on your page in about 2 minutes.", {
+      timeout: LIVE_STACK_TIMEOUT,
+    });
 
     expect((await readSite(site.siteId)).readme).toBeNull();
     expect(await r2Store().get(readmeObjectKey(site.siteId))).toBeNull();

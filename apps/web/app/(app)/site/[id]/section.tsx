@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
  */
 export function Section({
   title,
+  note,
   status,
   tone = "default",
   className,
@@ -16,6 +17,8 @@ export function Section({
   testId,
 }: {
   title: string;
+  /** Under the heading, quieter. */
+  note?: ReactNode;
   /** Right of the heading — the save state, a range toggle. */
   status?: ReactNode;
   /** `danger` is the Danger zone's tinted hairline. */
@@ -36,12 +39,15 @@ export function Section({
       )}
     >
       <div className="flex items-center gap-3">
-        <h2
-          id={headingId}
-          className="min-w-0 flex-1 font-display text-xl leading-[1.2] font-semibold tracking-[-0.02em] text-text"
-        >
-          {title}
-        </h2>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h2
+            id={headingId}
+            className="font-display text-xl leading-[1.2] font-semibold tracking-[-0.02em] text-text"
+          >
+            {title}
+          </h2>
+          {note ? <p className="text-sm text-pretty text-text-secondary">{note}</p> : null}
+        </div>
         {status}
       </div>
       {children}
