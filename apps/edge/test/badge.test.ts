@@ -102,7 +102,7 @@ describe("variants and escaping", () => {
     await seedBadged(slug, { "index.html": "<body></body>" }, { badge: data });
     const { text } = await cold(slug);
     expect(text).toContain("Made with &lt;x&quot; &amp; y&gt;");
-    expect(text).toContain("by @a&amp;b");
+    expect(text).toContain("@a&amp;b");
     expect(text).not.toContain(`<x" & y>`);
   });
 

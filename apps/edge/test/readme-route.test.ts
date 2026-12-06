@@ -4,10 +4,12 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import type { BadgeData, KvManifest } from "@kept/shared";
+import { remixAgentHref, type BadgeData, type KvManifest } from "@kept/shared";
 
-import { LIVE_CACHE_CONTROL } from "../src/cache";
+import { LIVE_CACHE_CONTROL, SHORT_EDGE_CACHE_CONTROL } from "../src/cache";
 import {
+  APEX_ORIGIN,
+  BASE_DOMAIN,
   countingEnv,
   describeCounts,
   describeResponse,
@@ -111,6 +113,44 @@ describe("/_kept/readme", () => {
       expect(counts.r2Get, describeCounts(counts)).toBe(0);
     });
   }
+
+  it("/_kept/report is a 302 to the apex report form for this page, with no store read past KV", async () => {
+    const slug = "readme-report";
+    await seedReadmeSite(slug);
+    const { env: counted, counts } = countingEnv();
+    const { response, text } = await cold(slug, "/_kept/report", undefined, counted);
+    expect(response.status, describeResponse(response, text)).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      `${APEX_ORIGIN}/report?url=${encodeURIComponent(`https://${slug}.${BASE_DOMAIN}/`)}`,
+    );
+    expect(response.headers.get("cache-control")).toBe(SHORT_EDGE_CACHE_CONTROL);
+    expect(counts.r2Get, describeCounts(counts)).toBe(0);
+  });
+
+  for (const agent of ["claude", "chatgpt", "cursor", "claude-code"]) {
+    it(`/_kept/remix/${agent} is a 302 to the apex's /remix/{slug}/${agent} while the badge offers Remix`, async () => {
+      const slug = "readme-remix";
+      await seedReadmeSite(slug, { badge: { ...WITH_README, remix: true } });
+      const { response, text } = await cold(slug, `/_kept/remix/${agent}`);
+      expect(response.status, describeResponse(response, text)).toBe(302);
+      expect(response.headers.get("location")).toBe(remixAgentHref(APEX_ORIGIN, slug, agent));
+      expect(response.headers.get("cache-control")).toBe(SHORT_EDGE_CACHE_CONTROL);
+    });
+  }
+
+  it("/_kept/remix/* is the branded 404 for an unknown agent, or while the badge offers no Remix", async () => {
+    const on = "readme-remix-on";
+    await seedReadmeSite(on, { badge: { ...WITH_README, remix: true } });
+    for (const path of ["/_kept/remix/gemini", "/_kept/remix/", "/_kept/remix/claude/x"]) {
+      const { response } = await cold(on, path);
+      expect(response.status, path).toBe(404);
+    }
+    const off = "readme-remix-off";
+    await seedReadmeSite(off);
+    const { response, text } = await cold(off, "/_kept/remix/claude");
+    expect(response.status).toBe(404);
+    expect(text).toContain(SYSTEM_PAGE_TITLES.notFound);
+  });
 
   it("other statuses keep their system pages", async () => {
     const slug = "readme-expired";

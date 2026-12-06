@@ -17,7 +17,16 @@
 
 import { Hono, type Context } from "hono";
 
-import { README_PAGE_PATH, renderBadge, type KvManifest, type RenderedBadge } from "@kept/shared";
+import {
+  KEPT_REMIX_PATH,
+  KEPT_REPORT_PATH,
+  README_PAGE_PATH,
+  remixAgent,
+  remixAgentHref,
+  renderBadge,
+  type KvManifest,
+  type RenderedBadge,
+} from "@kept/shared";
 
 import { injectBadge, injectsBadge } from "./badge";
 import {
@@ -95,6 +104,25 @@ const KEPT_PATH_PREFIX = "/_kept/";
 /** The README page of a kept page (E10 D6). */
 const README_PATH = `/${README_PAGE_PATH}`;
 
+/** The badge's Report link and its Remix links' prefix (E10 redesign). */
+const REPORT_PATH = `/${KEPT_REPORT_PATH}`;
+const REMIX_PREFIX = `/${KEPT_REMIX_PATH}/`;
+
+/**
+ * A 302 to the apex for the badge's own links: the badge names them relative
+ * to the page so it fits `BADGE_MAX_BYTES`. A redirect built from
+ * configuration and the resolved slug — never a fetch of the control plane, and
+ * never a value read off the request. Short-cached: whether a page may be
+ * remixed changes without a purge of these URLs.
+ */
+function apexRedirect(location: string): Response {
+  return buildResponse(null, {
+    status: 302,
+    kind: "kept-own",
+    headers: { Location: location, "Cache-Control": SHORT_EDGE_CACHE_CONTROL },
+  });
+}
+
 /**
  * A body for the visitor: the badge streamed in when the page has one and the
  * response is HTML (E10 D1), the R2 stream untouched otherwise — every other
@@ -111,17 +139,29 @@ function withBadge(
 }
 
 /**
- * `/_kept/*` on a `live` page. Only `/_kept/readme` can exist, and only while the
- * manifest says the page has one (Q6) — then it is one R2 read of a page kept
- * rendered itself, so `kept-own` (strict CSP, no script) and no badge. Anything
- * else under `/_kept/` is the branded 404 without touching R2.
+ * `/_kept/*` on a `live` page. `/_kept/report` and, while the badge offers Remix,
+ * `/_kept/remix/{agent}` redirect to the apex. `/_kept/readme` exists only
+ * while the manifest says the page has one — then it is one R2 read of a page
+ * kept rendered itself, so `kept-own` (strict CSP, no script) and no badge.
+ * Anything else under `/_kept/` is the branded 404 without touching R2.
  */
 async function serveKeptPath(
   c: AppContext,
   manifest: KvManifest,
+  slug: string,
   pathname: string,
   pageCacheControl: string,
 ): Promise<Response> {
+  const apex = c.env.KEPT_APEX_ORIGIN;
+  if (pathname === REPORT_PATH) {
+    const page = `https://${slug}.${c.env.KEPT_BASE_DOMAIN}/`;
+    return apexRedirect(`${apex}/report?url=${encodeURIComponent(page)}`);
+  }
+  if (pathname.startsWith(REMIX_PREFIX)) {
+    const agent = remixAgent(pathname.slice(REMIX_PREFIX.length));
+    if (agent && manifest.badge?.remix === true) return apexRedirect(remixAgentHref(apex, slug, agent.id));
+    return systemPage(c, "notFound");
+  }
   if (pathname !== README_PATH || manifest.badge?.readme !== true) {
     return systemPage(c, "notFound");
   }
@@ -209,7 +249,7 @@ async function serveSlug(
   switch (lookup.manifest.status) {
     case "live": {
       if (url.pathname.startsWith(KEPT_PATH_PREFIX)) {
-        return serveKeptPath(c, lookup.manifest, url.pathname, pageCacheControl);
+        return serveKeptPath(c, lookup.manifest, slug, url.pathname, pageCacheControl);
       }
 
       // The badge travels in the manifest (E10 D3) — rendering it costs no
