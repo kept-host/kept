@@ -12,6 +12,7 @@ export * from "./schemas";
 export * from "./types";
 export * from "./kv-manifest";
 export * from "./badge";
+export * from "./remix";
 export * from "./files";
 export * from "./publish";
 export * from "./provenance";

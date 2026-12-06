@@ -370,11 +370,12 @@ export function agentSetups(base: string): readonly AgentSetup[] {
 
 // --- The remix prompt (E10 D7, Q15) ----------------------------------------
 
-/** Longest remix prompt, in characters — what the `/remix/{slug}` page copies. */
+/** Longest remix prompt, in characters — what `/remix/{slug}/{agent}` prefills and the "How it was made" page shows. */
 export const REMIX_PROMPT_MAX = 4_000;
 
 /**
- * The prompt the Remix page copies and prefills (D7). `pageUrl` is data — on dev
+ * The remix prompt (D7): what the Remix links prefill and the "How it was made"
+ * page shows to select. `pageUrl` is data — on dev
  * it is a dev page — but the instructions link is always the production
  * `/agents`, never an override. `shownPrompt` is passed only when the owner
  * shows it (D8). Over `REMIX_PROMPT_MAX`, the shown prompt is cut with "…" so
