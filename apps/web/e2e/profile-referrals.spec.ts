@@ -112,8 +112,9 @@ test.describe("profile, badge style and referrals", () => {
     await expect(minimal).toContainText("PRO");
     await expect(page.getByTestId("badge-minimal-locked")).toContainText("Minimal comes with Pro.");
 
-    // Tapping it explains, inline, and saves nothing.
-    await minimal.click();
+    // Tapping it explains, inline, and saves nothing. `aria-disabled` keeps it
+    // tappable for a person; Playwright treats it as disabled, hence `force`.
+    await minimal.click({ force: true });
     await expect(page.getByTestId("badge-locked-tap")).toHaveText("Minimal is a Pro style — your badge stays Standard.");
     await expect(minimal).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("badge-style-standard")).toHaveAttribute("aria-checked", "true");
