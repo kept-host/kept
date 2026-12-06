@@ -76,25 +76,21 @@ after(async () => {
 
 test("a kept live page with a model and a shown prompt", { skip }, async () => {
   const { remixPageData } = await deps();
-  const { servingBaseDomain, appOrigin } = await import("../storage/env");
+  const { servingBaseDomain } = await import("../storage/env");
   const slug = await seed();
   const data = await remixPageData(slug);
   console.log(`[remix-read] ${slug} →`, data);
-  assert.ok(data);
-  assert.equal(data.title, "Remix drill");
-  assert.equal(data.model, "claude-opus-4");
-  assert.equal(data.shownPrompt, "Make a tiny landing page.");
-  assert.equal(data.pageUrl, `https://${slug}.${servingBaseDomain()}`);
-  assert.match(data.ogImageUrl, new RegExp(`^${appOrigin().replace(/[.]/g, "\\.")}/api/og/[0-9a-f-]{36}\\?v=`));
+  assert.deepEqual(data, { shownPrompt: "Make a tiny landing page.", pageUrl: `https://${slug}.${servingBaseDomain()}` });
 });
 
-test("show_prompt off hides the prompt; show_made_with off hides the model", { skip }, async () => {
+test("show_prompt off (or a blank prompt) hides the prompt; the page link stays", { skip }, async () => {
   const { remixPageData } = await deps();
-  const data = await remixPageData(await seed({ showPrompt: false, showMadeWith: false, title: null }));
-  assert.ok(data);
-  assert.equal(data.shownPrompt, undefined);
-  assert.equal(data.model, undefined);
-  assert.match(data.title, /^e10-007-/, "no title → the slug");
+  const hidden = await remixPageData(await seed({ showPrompt: false }));
+  assert.ok(hidden);
+  assert.equal(hidden.shownPrompt, undefined);
+  const blank = await remixPageData(await seed({ prompt: "   " }));
+  assert.ok(blank);
+  assert.equal(blank.shownPrompt, undefined);
 });
 
 test("allow_remix wins over the default rule", { skip }, async () => {

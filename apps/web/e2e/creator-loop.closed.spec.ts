@@ -10,9 +10,9 @@ import { waitlistHref } from "../lib/routing/host-split";
  *
  *   NEXT_PUBLIC_KEPT_OPEN=false pnpm --filter @kept/web exec playwright test e2e/creator-loop.closed.spec.ts
  *
- *   - `/drafts` and `/remix/{slug}` are apex pages served while closed: the
- *     explainer renders, an unknown remix slug is the 404 page — never a
- *     redirect to the landing's `/`.
+ *   - `/drafts` and `/remix/{slug}/{agent}` are apex paths served while closed:
+ *     the explainer renders, an unknown remix slug is a 404 — never a redirect
+ *     to the landing's `/`.
  *   - `/api/profile`, `/api/profile/handle` and `/api/referrals` are `app.`
  *     APIs: from any other host they are the JSON `not_open` 404.
  *   - `/referrals` is an `app.` page: from another host it goes to `app.`.
@@ -57,13 +57,15 @@ test.describe("the creator loop (closed)", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
-  test("/remix/{unknown} is the 404 page, not a redirect", async ({ request, page }) => {
+  test("/remix/{unknown}/{agent} is a 404, not a redirect", async ({ request, page }) => {
     test.skip(!process.env.DATABASE_URL, "DATABASE_URL absent — the remix lookup reads Postgres");
     const slug = `e10-closed-${crypto.randomUUID().slice(0, 8)}`;
-    const direct = await request.get(`/remix/${slug}`, { maxRedirects: 0 });
-    console.log(`[closed] /remix/${slug} → ${direct.status()}`);
-    expect(direct.status()).toBe(404);
-    expect(direct.headers()["location"]).toBeUndefined();
+    for (const path of [`/remix/${slug}/claude`, `/remix/${slug}`]) {
+      const direct = await request.get(path, { maxRedirects: 0 });
+      console.log(`[closed] ${path} → ${direct.status()}`);
+      expect(direct.status(), path).toBe(404);
+      expect(direct.headers()["location"], path).toBeUndefined();
+    }
 
     const response = await page.goto(`/remix/${slug}`);
     expect(response?.status()).toBe(404);
@@ -71,7 +73,7 @@ test.describe("the creator loop (closed)", () => {
   });
 
   test("off the landing's host, the apex pages keep their path", async ({ request }) => {
-    for (const path of ["/drafts", "/remix/e10-closed-probe"]) {
+    for (const path of ["/drafts", "/remix/e10-closed-probe/claude"]) {
       const response = await request.get(path, { headers: OTHER_HOST, maxRedirects: 0 });
       console.log(`[closed] ${path} from ${OTHER_HOST["x-forwarded-host"]} → ${response.status()} ${response.headers()["location"]}`);
       expect(response.status(), path).toBe(307);

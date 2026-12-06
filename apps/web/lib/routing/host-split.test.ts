@@ -772,7 +772,7 @@ test("E09: the matcher skips the agent files (they carry an extension) and catch
 // ── E10 task 003: every creator-loop path, classified once (Q21) ────────────
 
 /** Apex pages served while closed: the draft explainer and the remix prompt. */
-const E10_APEX_PAGES = ["/drafts", "/remix/abc12345"];
+const E10_APEX_PAGES = ["/drafts", "/remix/abc12345/claude"];
 /** The control plane's referral stats page. */
 const E10_APP_PAGES = ["/referrals"];
 /** Session-gated APIs: the profile, the handle change, the referral stats. */

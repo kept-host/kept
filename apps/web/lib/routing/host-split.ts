@@ -78,8 +78,8 @@ const APEX_PATHS: PathSet = {
     // E10 (Q21): the expired-draft explainer — static, served while closed.
     "/drafts",
   ]),
-  // E10 (Q21): `/remix/` is the server-rendered remix prompt for a kept page —
-  // no publish surface, so it is served while closed.
+  // E10 (Q21): `/remix/{slug}/{agent}` redirects to an agent with a kept page's
+  // remix prompt — no publish surface, so it is served while closed.
   prefixes: ["/legal/", "/remix/"],
 };
 
