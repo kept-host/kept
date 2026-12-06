@@ -42,6 +42,7 @@ import { limitsFor, VISITS_HISTORY_DAYS } from "@kept/shared";
 import { QrCode } from "@/components/kept/qr";
 import { Button } from "@/components/ui/button";
 import { getSession } from "@/lib/auth/session";
+import { apexUrl } from "@/lib/email/waitlist";
 import { RestrictedBanner } from "@/components/kept/restricted-banner";
 import { getDashboardSites, getOwnedSiteById } from "@/lib/db/queries/dashboard";
 import { getProfileForSession } from "@/lib/db/queries/profile";
@@ -190,6 +191,23 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
           host,
           fileCount: site.fileCount,
           sizeBytes: site.sizeBytes,
+          provenance: {
+            model: site.model,
+            tool: site.tool,
+            prompt: site.prompt,
+            readme: site.readme,
+            sourceUrl: site.sourceUrl,
+            showPrompt: site.showPrompt,
+            showMadeWith: site.showMadeWith,
+            allowRemix: site.allowRemix,
+          },
+          badgeOwner: {
+            handle: profile.handle,
+            referralCode: profile.referralCode,
+            badgeStyle: profile.badgeStyle,
+            plan: profile.plan,
+          },
+          badgeContext: { apexOrigin: apexUrl("/"), pageOrigin: url, slug: site.slug },
         }}
         plan={profile.plan}
         quota={home.quota}

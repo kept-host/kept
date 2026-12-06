@@ -136,6 +136,7 @@ const LIMIT_LITERAL = /(?<![A-Za-z0-9_])(?:50|1000)(?![A-Za-z0-9_])/g;
  * carry slack a future limit could hide in.
  */
 const NOT_A_LIMIT: Record<string, { occurrences: number; reason: string }> = {
+  "app/(app)/site/[id]/details-section.tsx": { occurrences: 1, reason: "Tailwind `opacity-50`" },
   "app/auth/sign-in-form.tsx": {
     occurrences: 1,
     reason: "1000 ms: the magic-link resend cooldown ticks once a second",
@@ -188,6 +189,7 @@ const NOT_A_LIMIT: Record<string, { occurrences: number; reason: string }> = {
     reason: "1000 ms per second: inside DAY_MS, and ms ↔ s for the token's Unix-seconds expiry",
   },
   "lib/publish/pipeline.ts": { occurrences: 1, reason: "1000 ms per second, inside MS_PER_DAY" },
+  "lib/readme/page.ts": { occurrences: 1, reason: "CSS `border-radius:50%` on the avatar" },
   "lib/scan/extract.ts": {
     occurrences: 1,
     reason: "FORM_TEXT_CHARS: characters of one form's text sent to the scanner",

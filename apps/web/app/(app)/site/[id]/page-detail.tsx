@@ -10,11 +10,16 @@
  * link chip and width toggle, and the tabbed settings column. The PRD's calls
  * on it:
  *
- *   · tabs **General · Visits · Versions** — the design's General / Stats /
- *     Versions; its Credit and Share kit tabs are later epics and are not in
- *     the tree (AC10). General holds the PRD's Details (title + the Explore
- *     flag — the design's Explore card), Name and link (its Address card),
- *     Share (QR + downloads) and the Danger zone. No password section.
+ *   · tabs **General · How it was made · Stats · Versions** (E10 redesign,
+ *     `kept Details Panel.dc.html`); the Share kit tab is E16 and not in the
+ *     tree (AC10). General holds the PRD's Details (title + the Explore flag —
+ *     the design's Explore card), Name and link (its Address card), Share (QR +
+ *     downloads) and the Danger zone. No password section. How it was made is
+ *     there while the title is editable (live or under review), stays mounted
+ *     so a tab switch keeps its edits, and carries a dot while its save failed.
+ *     The tab is in the URL (`?tab=made`), so a link opens it and back/forward
+ *     move between tabs — `history.pushState`, which Next keeps
+ *     `useSearchParams` in step with, without a server round trip.
  *   · on a phone, the page's thumbnail and "Open ↗" instead of the live frame —
  *     and on every width for a multi-file page (E08 §5.7, §8: its `index.html`
  *     in a `srcdoc` frame would have none of its assets), with "{n} files ·
@@ -35,10 +40,11 @@
  * Reads arrive as props from the server component; every mutation goes through
  * the owner client to a route handler, then `router.refresh()` (D17).
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, Monitor, QrCode as QrIcon, Smartphone } from "lucide-react";
 
-import type { KeptQuota, NameKind, Plan, SiteStatus } from "@kept/shared";
+import type { BadgeContext, KeptQuota, NameKind, Plan, SiteStatus } from "@kept/shared";
 
 import { draftCountdown } from "@/components/kept/draft-chip";
 import { CopyLinkButton } from "@/components/kept/live-url";
@@ -57,7 +63,8 @@ import { KeepAction } from "../../dashboard/keep-action";
 import { Wordmark } from "../../wordmark";
 import { BackLink, TOP_BAR } from "./back-link";
 import { DangerZone } from "./danger-zone";
-import { DetailsSection } from "./details-section";
+import { DetailsPanel, type BadgeOwner, type DetailsProvenance } from "./details-section";
+import { GeneralDetails } from "./general-details";
 import { NameSection } from "./name-section";
 import { ShareSection } from "./share-section";
 import { StatusChip } from "./status-chip";
@@ -84,7 +91,21 @@ export interface DetailSite {
   fileCount: number | null;
   /** The current version's set total. */
   sizeBytes: number | null;
+  /** How it was made (E10 §4.1) — the Details panel's provenance. */
+  provenance: DetailsProvenance;
+  /** What the badge preview renders with (the owner's credit, the origins). */
+  badgeOwner: BadgeOwner;
+  badgeContext: BadgeContext;
 }
+
+/** The settings tabs, in strip order; `general` is the URL without `?tab=`. */
+const TABS = [
+  ["general", "General"],
+  ["made", "How it was made"],
+  ["stats", "Stats"],
+  ["versions", "Versions"],
+] as const;
+type Tab = (typeof TABS)[number][0];
 
 /** The design's three listing helpers (`exploreNote`), by what the page is. */
 const LISTING_NOTE = {
@@ -144,6 +165,9 @@ export function PageDetail({
 }) {
   const now = new Date(useNow());
   const [device, setDevice] = useState<Device>("desktop");
+  const [madeAlert, setMadeAlert] = useState(false);
+  const keepSlot = useRef<HTMLSpanElement>(null);
+  const searchParams = useSearchParams();
 
   const isDraft = site.expiresAt !== null;
   const shown = effectiveStatus(site.status, draftCountdown(site.expiresAt, now).phase === "expired");
@@ -159,6 +183,20 @@ export function PageDetail({
     reachable: live,
   };
   const listingNote = flagged ? LISTING_NOTE.flagged : isDraft ? LISTING_NOTE.draft : LISTING_NOTE.kept;
+  const tabs = can.title ? TABS : TABS.filter(([value]) => value !== "made");
+  const asked = searchParams.get("tab");
+  const tab: Tab = tabs.find(([value]) => value === asked)?.[0] ?? "general";
+  const selectTab = (next: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "general") params.delete("tab");
+    else params.set("tab", next);
+    const query = params.toString();
+    window.history.pushState(null, "", query ? `?${query}` : window.location.pathname);
+  };
+  // The draft note's "Keep this page" is the header's keep action itself — the
+  // same keep, or the swap chooser at the limit.
+  const keepFromNote = () =>
+    keepSlot.current?.querySelector<HTMLButtonElement>('[data-testid="keep-button"]')?.click();
   const multiFile = (site.fileCount ?? 1) > 1;
   const summary =
     multiFile && site.fileCount !== null && site.sizeBytes !== null
@@ -190,13 +228,15 @@ export function PageDetail({
           <div className="flex flex-wrap items-center gap-2">
             <StatusChip shown={shown} expiresAt={site.expiresAt} now={now} />
             {can.keep ? (
-              <KeepAction
-                page={{ id: site.id, name: site.name, slug: site.slug, liveUrl: site.liveUrl, status: site.status }}
-                atLimit={quota.remaining === 0}
-                candidates={candidates}
-                quota={quota}
-                className="h-11 rounded-[var(--r-md)] px-[18px] text-[15px]"
-              />
+              <span ref={keepSlot} className="contents">
+                <KeepAction
+                  page={{ id: site.id, name: site.name, slug: site.slug, liveUrl: site.liveUrl, status: site.status }}
+                  atLimit={quota.remaining === 0}
+                  candidates={candidates}
+                  quota={quota}
+                  className="h-11 rounded-[var(--r-md)] px-[18px] text-[15px]"
+                />
+              </span>
             ) : null}
           </div>
         </div>
@@ -289,30 +329,33 @@ export function PageDetail({
           <div className="flex min-w-0 flex-col gap-4">
             {banner}
 
-            <Tabs defaultValue="general" className="gap-4">
+            <Tabs value={tab} onValueChange={selectTab} className="gap-4">
               <TabsList
                 aria-label="Page settings"
                 className="sticky top-16 z-10 flex h-auto w-full justify-start overflow-x-auto rounded-[var(--r-md)] border border-border"
               >
-                {(
-                  [
-                    ["general", "General"],
-                    ["visits", "Visits"],
-                    ["versions", "Versions"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <TabsTrigger key={value} value={value} className="h-9 flex-[1_0_auto] text-text-secondary">
+                {tabs.map(([value, label]) => (
+                  <TabsTrigger key={value} value={value} className="h-9 flex-[1_0_auto] gap-1.5 text-text-secondary">
                     {label}
+                    {value === "made" && madeAlert ? (
+                      <span
+                        role="img"
+                        aria-label="Needs attention"
+                        data-testid="made-tab-alert"
+                        className="size-1.5 rounded-full bg-danger"
+                      />
+                    ) : null}
                   </TabsTrigger>
                 ))}
               </TabsList>
 
               <TabsContent value="general" className="flex flex-col gap-4">
-                <DetailsSection
+                <GeneralDetails
                   siteId={site.id}
                   title={site.title}
                   fallbackName={site.slug}
                   listedPublic={site.listedPublic}
+                  isKept={!isDraft}
                   canEditTitle={can.title}
                   canList={can.keptLive}
                   listingNote={listingNote}
@@ -350,7 +393,23 @@ export function PageDetail({
                 )}
               </TabsContent>
 
-              <TabsContent value="visits">
+              {can.title ? (
+                // Mounted while hidden, so a tab switch keeps unsaved edits.
+                <TabsContent forceMount value="made" className="data-[state=inactive]:hidden">
+                  <DetailsPanel
+                    siteId={site.id}
+                    provenance={site.provenance}
+                    expiresAt={site.expiresAt}
+                    liveUrl={site.liveUrl}
+                    owner={site.badgeOwner}
+                    badgeContext={site.badgeContext}
+                    onKeep={can.keep ? keepFromNote : null}
+                    onAlert={setMadeAlert}
+                  />
+                </TabsContent>
+              ) : null}
+
+              <TabsContent value="stats">
                 <VisitsPanel view={visits} />
               </TabsContent>
 
