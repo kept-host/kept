@@ -70,7 +70,6 @@ test.describe("/remix/{slug}/{agent} and /drafts", () => {
 
     const prefixes: Record<string, [string, string]> = {
       claude: ["https://claude.ai/new?", "q"],
-      chatgpt: ["https://chatgpt.com/?", "q"],
       cursor: ["https://cursor.com/link/prompt?", "text"],
       "claude-code": ["claude-cli://open?", "q"],
     };

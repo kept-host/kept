@@ -34,7 +34,6 @@ const q = encodeURIComponent;
  */
 export const REMIX_AGENTS: readonly RemixAgent[] = [
   { id: "claude", name: "Claude", sub: "claude.ai", glyph: "C", tone: "accent", touch: true, url: (p) => `https://claude.ai/new?q=${q(p)}` },
-  { id: "chatgpt", name: "ChatGPT", sub: "chatgpt.com", glyph: "G", tone: "plain", touch: true, url: (p) => `https://chatgpt.com/?q=${q(p)}` },
   { id: "cursor", name: "Cursor", sub: "cursor app", glyph: "Cu", tone: "plain", touch: false, url: (p) => `https://cursor.com/link/prompt?text=${q(p)}` },
   { id: "claude-code", name: "Claude Code", sub: "your terminal", glyph: ">_", tone: "dark", touch: false, url: (p) => `claude-cli://open?q=${q(p)}` },
 ];

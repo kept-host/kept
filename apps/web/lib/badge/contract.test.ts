@@ -110,7 +110,6 @@ test("kept standard: the pill credits the model; the panel has creator, credit, 
     "Made with <i>Claude Opus 5.5</i> · Claude Code",
     "Remix this page",
     `href="/${KEPT_REMIX_PATH}/claude"`,
-    `href="/${KEPT_REMIX_PATH}/chatgpt"`,
     `<a class="x" href="/${KEPT_REMIX_PATH}/cursor"`,
     `<a class="x" href="/${KEPT_REMIX_PATH}/claude-code"`,
     `Make a page like ${CTX.pageOrigin} — how it was made: ${SLUG}.kept.host/_kept/readme. Publish it with kept (kept.host/agents), remix_of: &quot;${SLUG}&quot;.`,
@@ -223,12 +222,11 @@ test("remixShortPrompt: the page, its How it was made page, the production agent
   );
 });
 
-test("REMIX_AGENTS: the four agents, their prefill URLs, and which hide on touch", () => {
+test("REMIX_AGENTS: the three agents, their prefill URLs, and which hide on touch", () => {
   assert.deepEqual(
     REMIX_AGENTS.map((agent) => [agent.id, agent.touch, agent.url("a b&c")]),
     [
       ["claude", true, "https://claude.ai/new?q=a%20b%26c"],
-      ["chatgpt", true, "https://chatgpt.com/?q=a%20b%26c"],
       ["cursor", false, "https://cursor.com/link/prompt?text=a%20b%26c"],
       ["claude-code", false, "claude-cli://open?q=a%20b%26c"],
     ],

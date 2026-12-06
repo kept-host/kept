@@ -127,7 +127,7 @@ describe("/_kept/readme", () => {
     expect(counts.r2Get, describeCounts(counts)).toBe(0);
   });
 
-  for (const agent of ["claude", "chatgpt", "cursor", "claude-code"]) {
+  for (const agent of ["claude", "cursor", "claude-code"]) {
     it(`/_kept/remix/${agent} is a 302 to the apex's /remix/{slug}/${agent} while the badge offers Remix`, async () => {
       const slug = "readme-remix";
       await seedReadmeSite(slug, { badge: { ...WITH_README, remix: true } });
