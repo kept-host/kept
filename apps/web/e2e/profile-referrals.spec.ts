@@ -96,7 +96,7 @@ test.describe("profile, badge style and referrals", () => {
     await expect(form.getByText("LP", { exact: true }), "initials stand in for a picture").toBeVisible();
   });
 
-  test("Q19: minimal is a locked row on Free; on Pro, picking it queues every kept page's re-sync", async ({
+  test("Q19: minimal is shown locked on Free and explains itself; on Pro, picking it queues every kept page's re-sync", async ({
     page,
     baseURL,
   }) => {
@@ -107,8 +107,18 @@ test.describe("profile, badge style and referrals", () => {
     await waitForTokensApplied(page);
     await openSection(page, "Badge");
     await expect(page.getByTestId("badge-style-standard")).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByTestId("badge-style-minimal")).toHaveCount(0);
-    await expect(page.getByTestId("badge-minimal-locked")).toContainText("with Pro");
+    const minimal = page.getByTestId("badge-style-minimal");
+    await expect(minimal).toHaveAttribute("aria-disabled", "true");
+    await expect(minimal).toContainText("PRO");
+    await expect(page.getByTestId("badge-minimal-locked")).toContainText("Minimal comes with Pro.");
+
+    // Tapping it explains, inline, and saves nothing.
+    await minimal.click();
+    await expect(page.getByTestId("badge-locked-tap")).toHaveText("Minimal is a Pro style — your badge stays Standard.");
+    await expect(minimal).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("badge-style-standard")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("badge-saved")).toHaveCount(0);
+    await expect(page.getByTestId("badge-error")).toHaveCount(0);
 
     // A free account sending `minimal` anyway is refused, nothing queued.
     const refused = await page.request.patch(`${baseURL}/api/profile`, {
@@ -125,9 +135,20 @@ test.describe("profile, badge style and referrals", () => {
     await waitForTokensApplied(page);
     await openSection(page, "Badge");
     await expect(page.getByTestId("badge-minimal-locked")).toHaveCount(0);
+    await expect(minimal).not.toHaveAttribute("aria-disabled", "true");
     try {
-      await page.getByTestId("badge-style-minimal").click();
-      await expect(page.getByText("Saved. Showing on your pages in about 2 minutes.")).toBeVisible();
+      // Couldn't save (artboard 28): the plan lapses under the open screen, so
+      // the server refuses the pick for real; Retry sits on the error line.
+      await db.update(schema.profiles).set({ plan: "free" }).where(eq(schema.profiles.id, userId));
+      await minimal.click();
+      const error = page.getByTestId("badge-error");
+      await expect(error).toContainText("Couldn’t save the badge style.");
+      await expect(minimal).toHaveAttribute("aria-checked", "false");
+
+      await db.update(schema.profiles).set({ plan: "premium" }).where(eq(schema.profiles.id, userId));
+      await error.getByRole("button", { name: "Retry" }).click();
+      await expect(error).toHaveCount(0);
+      await expect(page.getByTestId("badge-saved")).toHaveText("Saved. Showing on your pages in about 2 minutes.");
       await expect(page.getByTestId("badge-style-minimal")).toHaveAttribute("aria-checked", "true");
 
       const queued = await db

@@ -14,8 +14,8 @@
  * E09 task 006 adds "Agents and API keys" after Plan — no imported design (Q12).
  * E10 task 008 adds "Profile" after Account: the design's Handle section, and
  * the rest of the profile from task 009. Task 009 also adds "Badge" after
- * Profile (no design, Q10) and the design's "Referrals" before Your data — an
- * entry to `/referrals`.
+ * Profile, before Plan (`kept Badge Settings.dc.html`), and the design's
+ * "Referrals" before Your data — an entry to `/referrals`.
  *
  * Like the design, one section is mounted at a time. `?section=<id>` opens on
  * that section (the getting-started card links to Profile, E10 task 010). The section bodies are
